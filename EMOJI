@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>😜 Surprise Emoji Pop!</title>
+  <meta name="description" content="Send this link to a friend—clicks make funny emojis pop everywhere." />
+  <style>
+    :root {
+      --bg: #0b1020;
+      --fg: #ffffff;
+      --accent: #86efac;
+    }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: radial-gradient(1200px 600px at 20% 10%, #1a274c 0%, var(--bg) 50%),
+                  radial-gradient(800px 400px at 80% 90%, #162038 0%, var(--bg) 40%),
+                  var(--bg);
+      color: var(--fg);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, "Helvetica Neue", Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      overflow: hidden;
+    }
+    .wrap {
+      position: relative;
+      height: 100%;
+      width: 100%;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 24px;
+    }
+    h1 {
+      margin: 0 0 8px 0;
+      font-size: clamp(28px, 5vw, 56px);
+      line-height: 1.1;
+      letter-spacing: 0.5px;
+    }
+    p.sub {
+      margin: 0 0 18px 0;
+      opacity: 0.85;
+    }
+    .cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 12px 18px;
+      border-radius: 14px;
+      background: rgba(255,255,255,0.08);
+      color: var(--fg);
+      border: 1px solid rgba(255,255,255,0.12);
+      cursor: pointer;
+      user-select: none;
+      transition: transform .08s ease, background .2s ease;
+      will-change: transform;
+    }
+    .cta:hover { transform: translateY(-2px); }
+    .cta:active { transform: translateY(0px) scale(0.98); }
+
+    .floating-emoji {
+      position: absolute;
+      pointer-events: none;
+      will-change: transform, opacity;
+      animation: pop 1.2s ease-out forwards;
+      filter: drop-shadow(0 8px 24px rgba(0,0,0,.35));
+    }
+    @keyframes pop {
+      0%   { transform: translate(var(--x, 0), var(--y, 0)) scale(0); opacity: 0; }
+      12%  { opacity: 1; }
+      70%  { transform: translate(calc(var(--x, 0) + var(--dx, 0)), calc(var(--y, 0) + var(--dy, -140px))) scale(var(--s, 1)); }
+      100% { transform: translate(calc(var(--x, 0) + var(--dx, 0)), calc(var(--y, 0) + var(--dy, -220px))) scale(calc(var(--s, 1) * 0.9)) rotate(var(--rot, 0deg)); opacity: 0; }
+    }
+
+    .share {
+      position: fixed; inset: auto 16px 16px auto;
+      display: grid; gap: 8px; justify-items: end;
+    }
+    .small { font-size: 12px; opacity: .75; }
+    .input {
+      background: rgba(255,255,255,.08);
+      border: 1px solid rgba(255,255,255,.14);
+      color: var(--fg); border-radius: 10px; padding: 8px 10px; min-width: 260px;
+    }
+
+    .hint { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); opacity: .7; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap" id="stage">
+    <div>
+      <h1 id="title">Tap or click — make emojis pop!</h1>
+      <p class="sub" id="subtitle">Every click explodes into silly emojis. Share this page for instant smiles. 😜🎉</p>
+      <div class="cta" id="startBtn" role="button" tabindex="0">👉 Start the chaos</div>
+    </div>
+    <div class="hint">Tip: Keep clicking or tap and hold.</div>
+  </div>
+
+  <div class="share">
+    <label class="small">Share this exact setup:</label>
+    <input id="shareUrl" class="input" readonly value=""/>
+    <button class="cta" id="copyBtn">🔗 Copy link</button>
+  </div>
+
+  <script>
+    // --- Helpers ---
+    const $ = sel => document.querySelector(sel);
+    const params = new URLSearchParams(location.search);
+    const getParam = (k, d="") => params.get(k) ?? d;
+
+    // Customization via URL params
+    const defaultEmojis = "😀,🤣,😂,😜,🤪,😺,🐵,💩,🎉,✨,🫠,🦄,🍕,🥳,🔥,👻,💖,🐼,🫨,😹".split(",");
+    const emojiList = (getParam("e") || defaultEmojis.join(",")).split(",").map(s => s.trim()).filter(Boolean);
+    const auto = getParam("auto", "0") === "1";           // auto rain without click
+    const speed = Math.max(120, +getParam("speed", 700));   // ms between pops when holding/clicking
+    const bg = getParam("bg", "");                          // background color (hex or css)
+    const msg = getParam("msg", "Tap or click — make emojis pop!");
+    const sub = getParam("sub", "Every click explodes into silly emojis. Share this page for instant smiles. 😜🎉");
+
+    if (bg) {
+      document.documentElement.style.setProperty('--bg', bg);
+    }
+    $('#title').textContent = msg;
+    $('#subtitle').textContent = sub;
+
+    // Build share URL reflecting current params
+    function refreshShareUrl(){
+      const u = new URL(location.href);
+      u.searchParams.set('e', emojiList.join(','));
+      if (auto) u.searchParams.set('auto','1'); else u.searchParams.delete('auto');
+      u.searchParams.set('speed', String(speed));
+      if (bg) u.searchParams.set('bg', bg); else u.searchParams.delete('bg');
+      u.searchParams.set('msg', msg);
+      u.searchParams.set('sub', sub);
+      $('#shareUrl').value = u.toString();
+    }
+
+    refreshShareUrl();
+
+    // Emoji spawner
+    const stage = $('#stage');
+    let raining = false;
+    let timer = null;
+
+    function rand(min, max){ return Math.random() * (max - min) + min; }
+
+    function spawnEmoji(x, y){
+      const e = document.createElement('div');
+      e.className = 'floating-emoji';
+      e.textContent = emojiList[Math.floor(Math.random()*emojiList.length)] || '😜';
+      const size = rand(28, 96);
+
+      const rect = stage.getBoundingClientRect();
+      const px = (x ?? rand(0, rect.width)) - size/2;
+      const py = (y ?? rand(0, rect.height)) - size/2;
+
+      e.style.left = px + 'px';
+      e.style.top = py + 'px';
+      e.style.fontSize = size + 'px';
+      e.style.setProperty('--x', '0px');
+      e.style.setProperty('--y', '0px');
+      e.style.setProperty('--dx', rand(-120, 120) + 'px');
+      e.style.setProperty('--dy', rand(-200, -120) + 'px');
+      e.style.setProperty('--s', rand(0.9, 1.3));
+      e.style.setProperty('--rot', rand(-25, 25) + 'deg');
+
+      stage.appendChild(e);
+      e.addEventListener('animationend', () => e.remove());
+    }
+
+    function startRain(){
+      if (raining) return;
+      raining = true;
+      $('#startBtn').style.display = 'none';
+      spawnEmoji();
+      timer = setInterval(spawnEmoji, speed);
+    }
+
+    function stopRain(){
+      raining = false;
+      clearInterval(timer);
+    }
+
+    // Mouse/touch interactions for extra chaos
+    stage.addEventListener('click', (ev) => {
+      const x = ev.clientX, y = ev.clientY;
+      for (let i=0;i<8;i++) setTimeout(()=>spawnEmoji(x, y), i*40);
+    });
+
+    stage.addEventListener('pointerdown', () => {
+      startRain();
+    });
+    stage.addEventListener('pointerup', stopRain);
+    stage.addEventListener('pointerleave', stopRain);
+
+    // Auto-start if requested (mobile will still need a tap on some browsers)
+    if (auto) {
+      setTimeout(startRain, 400);
+    }
+
+    // Copy link button
+    $('#copyBtn').addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText($('#shareUrl').value);
+        const old = $('#copyBtn').textContent;
+        $('#copyBtn').textContent = '✅ Copied!';
+        setTimeout(()=> $('#copyBtn').textContent = old, 1200);
+      } catch (e) {
+        alert('Copy failed — just long‑press and copy the text above.');
+      }
+    });
+  </script>
+</body>
+</html>
